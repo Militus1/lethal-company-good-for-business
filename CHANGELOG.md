@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a too-big slime now gets off the deck. A hop toward a next point nearer than the shortest hop no longer fails with "not closer". The ship-room keep-out no longer blocks a slime on the deck or a slime walking back to it. A slime that cannot leave the deck waits 20 to 30 seconds before it tries again. "leaving the deck to roam" is logged once per slime per landing.
 - Fix: slimes no longer eat store tools (items that are not scrap and not keys). The tip reads "Slime won't eat this" and E does nothing, for babies and grown slimes of every kind. Worthless scrap is still eaten for 0. Battery charging and Cooking ingredients are unchanged. Equipment Slime drops (store items) are refused too.
 - Change: the Casino Slime lucky tip reads "I'm feeling lucky! (feed): [E]".
 - Fix: a grown Scout Slime no longer chirps on every hop while aboard the ship (inside or on the outer deck, in orbit or landed). It still chirps on the way out, in the facility and on the way back until it is aboard. New `[Scout Slime] ChirpOnShip` (default false) brings the old behavior back. The Prospector sniff and Porter bang are events, not per hop, and are unchanged.
