@@ -2121,6 +2121,12 @@ namespace GoodForBusiness.Slimes
             {
                 if (_mode == Mode.ToDeck) return true; // on its way to the door: nothing else runs
                 if (!NeedsDoorSqueeze(round)) return false;
+                if (GoodForBusinessPlugin.ModConfig.TooBigEjection.Value)
+                {
+                    // Swell, then be shot out of the door from where it stands. No walk to the door.
+                    BeginDoorShot(round);
+                    return true;
+                }
                 // Walk to the door first. The squeeze plays when the slime is there, so every player sees it.
                 _mode = Mode.ToDeck;
                 _toDeckSince = Time.time;
@@ -2164,6 +2170,7 @@ namespace GoodForBusiness.Slimes
             {
                 LogWhere(_squeezeLog);
                 _squeezeLog = null;
+                FinishDoorShot();
                 if (_mode == Mode.ToDeck) { _mode = Mode.Idle; _plan.Rest(1f); }
                 return;
             }
