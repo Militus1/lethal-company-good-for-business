@@ -403,6 +403,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | Key | Default | Meaning |
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
+| `JumpBetweenFloors` | true | A grown slime on the upper floor of a two-story ship may jump down over the rail when its route leads down. It lands on clear floor only, never on a player, a slime or furniture. Slimes do not jump up. |
 | `LaunchMinMeters` | `10` | A launched slime lands at least this far from the ship's hull, outer deck and ramp included, in metres (2 to 40). |
 | `LaunchMaxMeters` | `20` | A launched door-size slime lands at most this far from the hull, in metres (4 to 60). Always at least 1 m above `LaunchMinMeters`. |
 | `TooBigLaunchSecondsBeforeTouchdown` | `3` | A too-big slime flies off the ship this many seconds before touchdown (0 to 15). The mod times the last descent to predict touchdown; the first landing of a session assumes 18 s. |
