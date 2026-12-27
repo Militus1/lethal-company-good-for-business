@@ -288,6 +288,7 @@ namespace GoodForBusiness.Slimes
             _pRoom = -1;
             _pLeaving = false;
             _fleeUntil = 0f;
+            ClearTripHold(true);
             _plan.Rest(1f);
         }
 
@@ -535,7 +536,7 @@ namespace GoodForBusiness.Slimes
             }
             if (_mode == Mode.ToDoor)
             {
-                var outDoor = Kind == SlimeType.Scout ? _fireOut : MainDoor(true);
+                var outDoor = TripOutDoor();
                 if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
                 return;
@@ -1041,8 +1042,8 @@ namespace GoodForBusiness.Slimes
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             bool goesInside = GoesInsideFor(Kind);
             RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
-            var outDoor = MainDoor(true);
-            var inDoor = MainDoor(false);
+            var outDoor = TripOutDoor();
+            var inDoor = TripInDoor();
             float toDoor = 0f;
             if (outDoor.HasValue)
             {
@@ -1068,6 +1069,8 @@ namespace GoodForBusiness.Slimes
                 NoProgressSeconds = Time.time - _moveAt,
                 SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                 NearestMonsterDistance = monster,
+                Aboard = IsAboard(round),
+                GaveUp = _holdGaveUp,
                 TurnBackDistance = turnBack,
             });
             switch (action)
@@ -1102,6 +1105,8 @@ namespace GoodForBusiness.Slimes
                 case LanternAction.Wander:
                     if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
                     return true;
+                case LanternAction.HoldBack:
+                    return HoldTrip(round, turnBack, outDoor);
                 case LanternAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -1149,8 +1154,8 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             RefreshDoors(round, cfg.ScoutGoesInside.Value && cfg.SlimesWander.Value && !company);
-            var outDoor = _fireOut;
-            var inDoor = _fireIn;
+            var outDoor = TripOutDoor();
+            var inDoor = TripInDoor();
             float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
             var goal = InFacility ? ScoutGoal(_leg == ScoutLeg.None ? ScoutLeg.ToMain : _leg) : null;
             var action = ScoutRoute.Decide(new ScoutInput
@@ -1178,6 +1183,8 @@ namespace GoodForBusiness.Slimes
                     NoProgressSeconds = Time.time - _moveAt,
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
+                    Aboard = IsAboard(round),
+                    GaveUp = _holdGaveUp,
                     TurnBackDistance = turnBack,
                 },
             });
@@ -1249,6 +1256,8 @@ namespace GoodForBusiness.Slimes
                         SetLeg(leg);
                     }
                     return true;
+                case ScoutAction.HoldBack:
+                    return HoldTrip(round, turnBack, InFacility ? goal : outDoor);
                 case ScoutAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -1454,8 +1463,8 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             RefreshDoors(round, cfg.ProspectorGoesInside.Value && cfg.SlimesWander.Value && !company);
-            var outDoor = _doorOut;
-            var inDoor = _doorIn;
+            var outDoor = TripOutDoor();
+            var inDoor = TripInDoor();
             float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
             Vector3? goal = null;
             bool nothing = false;
@@ -1514,6 +1523,8 @@ namespace GoodForBusiness.Slimes
                     NoProgressSeconds = Time.time - _moveAt,
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
+                    Aboard = IsAboard(round),
+                    GaveUp = _holdGaveUp,
                     TurnBackDistance = turnBack,
                 },
             });
@@ -1585,6 +1596,8 @@ namespace GoodForBusiness.Slimes
                     _plan.Rest(1f);
                     GrownSlimeStore.Save();
                     return true;
+                case ProspectorAction.HoldBack:
+                    return HoldTrip(round, turnBack, InFacility ? goal : outDoor);
                 case ProspectorAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -1686,8 +1699,8 @@ namespace GoodForBusiness.Slimes
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             bool goesInside = cfg.RescueGoesInside.Value;
             RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
-            var outDoor = _doorOut;
-            var inDoor = _doorIn;
+            var outDoor = TripOutDoor();
+            var inDoor = TripInDoor();
             bool aboard = IsAboard(round);
 
             // Pick every second, but not while the slime stands beside its player.
@@ -1745,6 +1758,8 @@ namespace GoodForBusiness.Slimes
                     NoProgressSeconds = Time.time - _moveAt,
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
+                    Aboard = IsAboard(round),
+                    GaveUp = _holdGaveUp,
                     TurnBackDistance = turnBack,
                 },
             });
@@ -1814,6 +1829,8 @@ namespace GoodForBusiness.Slimes
                         _rLegSince = Time.time;
                     }
                     return true;
+                case RescueAction.HoldBack:
+                    return HoldTrip(round, turnBack, _rInsideTarget && !InFacility ? outDoor : goal);
                 case RescueAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -2132,6 +2149,7 @@ namespace GoodForBusiness.Slimes
             InFacility = inside;
             SetEnemyOutside(!inside);
             _mode = inside ? Mode.Inside : Mode.Idle;
+            _hold = default;
             if (!inside) { _leg = ScoutLeg.None; _pRoom = -1; _pLeaving = false; }
             if (IsServer) _plan.Rest(1f);
             LogWhere("teleported");
@@ -2411,6 +2429,8 @@ namespace GoodForBusiness.Slimes
                 _plan.Rest(1f);
                 return;
             }
+            if (inShip) { if (_hold.Active || _holdGaveUp || _tripDoorSwap) ClearTripHold(true); }
+            else if (TickTripHold(round, turnBack)) return;
             bool homeNow = !IsTooBig && SkipJobsForHome(round);
             if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
             if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
@@ -2513,6 +2533,7 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
+            if (IsServer) _lastHurtAt = Time.time;
             enemyHP -= force;
             if (IsServer)
             {
@@ -2599,7 +2620,11 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Timed scared face while a listed monster is near. The scan refreshes it.</summary>
-        internal void ShowScared() => _sync?.SetEmotion(SlimeEmotion.Scared, SlimeCombat.ScaredRefreshSeconds);
+        internal void ShowScared()
+        {
+            _chasedAt = Time.time;
+            _sync?.SetEmotion(SlimeEmotion.Scared, SlimeCombat.ScaredRefreshSeconds);
+        }
 
         /// <summary>Host only. Run away from a point, toward the ship. Shows the scared face until it stops.</summary>
         private void Flee(Vector3 from)
