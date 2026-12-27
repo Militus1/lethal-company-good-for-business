@@ -13,8 +13,7 @@ namespace GoodForBusiness.Slimes
     }
 
     /// <summary>
-    /// The one place that says where the ship doorway is for cargo. It uses <see cref="ShipDoorway"/> now.
-    /// When the single door position (ShipExit) is merged, only this file switches to it.
+    /// The one place that says where the ship doorway is for cargo. It reads <see cref="ShipExit"/>.
     /// </summary>
     internal static class CargoDoor
     {
@@ -24,18 +23,18 @@ namespace GoodForBusiness.Slimes
         public static bool TryGet(BusinessGooAI goo, StartOfRound round, out CargoDoorInfo info)
         {
             info = default;
-            var door = ShipClearance.Door;
             var ship = round != null ? round.elevatorTransform : null;
-            if (door == null || ship == null) return false;
-            var dw = ShipDoorway.Get(round!, door);
-            var threshold = ship.TransformPoint(new Vector3(dw.Centre.X, dw.Bottom, dw.Centre.Z));
-            var outward = ship.TransformDirection(new Vector3(dw.NormalX, 0f, dw.NormalZ));
+            var exit = ShipExit.Get(round);
+            if (exit == null || ship == null) return false;
+            var dw = exit.Doorway;
+            var threshold = ship.TransformPoint(exit.Threshold);
+            var outward = ship.TransformDirection(exit.Normal);
             outward.y = 0f;
             if (outward.sqrMagnitude < 0.01f) return false;
             outward.Normalize();
             var stand = threshold + outward * (EquipmentDrop.BodyRadius(goo) + StandOff);
             if (NavMesh.SamplePosition(stand, out var hit, 3f, NavMesh.AllAreas)) stand = hit.position;
-            else if (door.outsideDoorPoint != null) stand = door.outsideDoorPoint.position;
+            else stand = ship.TransformPoint(exit.Outside);
             info = new CargoDoorInfo
             {
                 Threshold = threshold,
@@ -43,7 +42,7 @@ namespace GoodForBusiness.Slimes
                 Lateral = new Vector3(-outward.z, 0f, outward.x),
                 Stand = stand,
                 HalfWidth = dw.HalfWidth,
-                Source = "ShipDoorway (" + ShipDoorway.Measure + ")",
+                Source = "ShipExit (" + exit.Source + ")",
             };
             return true;
         }
