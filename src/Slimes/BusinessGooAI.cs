@@ -527,6 +527,12 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(Scav.Carrying ? HomePoint(round) : Scav.Goal, Scav.Carrying);
                 return;
             }
+            if (Casino != null && Casino.Active)
+            {
+                if (Casino.Waiting) { _plan.Rest(1f); return; }
+                SetGoal3(Casino.Goal, false);
+                return;
+            }
             if (_dTarget != null && _mode == Mode.Out) { PickDistractGoal(round); return; }
             if (_mode == Mode.Out)
             {
@@ -883,6 +889,23 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>The Scavenger trip runner, made on first use.</summary>
         internal ScavengerRunner? Scav;
+
+        // ---- Casino visit hooks (host) ----
+
+        /// <summary>The casino visit runner, made on first use.</summary>
+        internal CasinoRunner? Casino;
+
+        /// <summary>A job runner owns this slime: a Scavenger trip or a casino visit.</summary>
+        internal bool JobBusy => (Scav != null && Scav.Active) || (Casino != null && Casino.Active);
+
+        internal int PlanFailedHops => _plan.FailedHops;
+
+        private bool RunCasino(StartOfRound round, float monster, float turnBack)
+        {
+            if (!IsServer) return false;
+            Casino ??= new CasinoRunner(this);
+            return Casino.Tick(round, monster, turnBack);
+        }
 
         private bool RunScavenger(StartOfRound round, float monster, float turnBack)
         {
@@ -2120,6 +2143,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (Scav != null && Scav.Active) Scav.OnRecall(round);
+            Casino?.OnRecall(round);
             if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
@@ -2433,6 +2457,8 @@ namespace GoodForBusiness.Slimes
             else if (TickTripHold(round, turnBack)) return;
             bool homeNow = !IsTooBig && SkipJobsForHome(round);
             if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
+            if (homeNow && Casino != null && Casino.Active) Casino.OnRecall(round);
+            if (!homeNow && Kind == SlimeType.Casino && RunCasino(round, monster, turnBack)) return;
             if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
             if (!homeNow && Kind == SlimeType.Distraction && RunDistraction(round)) return;
             if (!homeNow && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
@@ -2631,6 +2657,7 @@ namespace GoodForBusiness.Slimes
         {
             Porter?.End("the slime fled");
             Scav?.OnFlee();
+            Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
@@ -2679,6 +2706,7 @@ namespace GoodForBusiness.Slimes
             isEnemyDead = true;
             if (!IsServer) return;
             Scav?.OnDeath();
+            Casino?.OnDeath();
             Errand?.Abort("slime died");
             Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
