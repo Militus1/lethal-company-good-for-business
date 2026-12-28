@@ -56,10 +56,10 @@ namespace GoodForBusiness.Slimes
         private static string NameOf(EnemyAI m) => m.enemyType != null ? m.enemyType.enemyName : m.name;
 
         /// <summary>True when this Distraction Slime draws the monster: it attacks slimes and is not on NeverDistracts.</summary>
-        private static bool DrawsMonster(EnemyAI m)
+        private bool DrawsMonster(EnemyAI m)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
+            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)), IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
@@ -105,7 +105,7 @@ namespace GoodForBusiness.Slimes
             OutcomeTick();
             if (_dTarget != null)
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
+                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never, IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value)))
                 {
                     EndDistraction("the monster is gone");
                     return false;
@@ -195,12 +195,13 @@ namespace GoodForBusiness.Slimes
         {
             if (_dTarget == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
+            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
             var here = Flat2(transform.position);
             var ship = Flat2(round.elevatorTransform.position);
             var group = new List<EnemyAI> { _dTarget };
             foreach (var m in Compat.LethalGorilla.Pack(_dTarget))
             {
-                if (!DistractRoute.Draws(NameOf(m), ignored, never)) continue;
+                if (!DistractRoute.Draws(NameOf(m), ignored, never, IsTooBig, ignoredTooBig)) continue;
                 var at = Flat2(m.transform.position);
                 bool ok = Compat.LethalGorilla.ChasesPlayer(m)
                     ? DistractRoute.CanRedirect(here, at, PlayerSpots(), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(), IsTooBig, DistractRoute.SafeMeters)
@@ -322,7 +323,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips);
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, IsTooBig, SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value));
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
