@@ -98,13 +98,6 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>The turret zones only. Do not change the list.</summary>
-        public static IReadOnlyList<DangerZone> TurretZones()
-        {
-            Refresh();
-            return TurretOnly;
-        }
-
         /// <summary>True when the zone belongs to this turret.</summary>
         public static bool IsZoneOf(DangerZone z, Turret? t)
         {
@@ -112,6 +105,13 @@ namespace GoodForBusiness.Slimes
             foreach (var info in Turrets)
                 if (info.Turret == t && info.HasZone && Math.Abs(info.Zone.Pos.x - z.Pos.x) < 0.01f && Math.Abs(info.Zone.Pos.z - z.Pos.z) < 0.01f) return true;
             return false;
+        }
+
+        /// <summary>The turret zones only. Do not change the list.</summary>
+        public static IReadOnlyList<DangerZone> TurretZones()
+        {
+            Refresh();
+            return TurretOnly;
         }
 
         /// <summary>The turret zones without the one of <paramref name="skip"/>. Do not change the list.</summary>

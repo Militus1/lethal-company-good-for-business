@@ -35,7 +35,6 @@ namespace GoodForBusiness.Compat
         private static readonly string[] TypeNames = { "SlotMachine", "Blackjack", "Roulette", "TheWheel" };
         private static bool _patched;
 
-        public static bool Patched => _patched;
         internal static int GameTypes => Array.FindAll(Types, t => t != null).Length;
 
         // ---- Patching ----
