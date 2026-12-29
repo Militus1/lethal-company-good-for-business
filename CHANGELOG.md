@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: Build `86ec5aa` logged `crewmate 0 died outside` and `no route to the target` after a death inside. The Scavenger read `isInsideFactory` after death cleared it. It now checks the body position and remembers the last Hung to Dry cocoon. It checks again before departure and when an outside route fails. A too-big Scavenger reaches from the main entrance. If none can reach, a grown one can enter by the shortest route. The log explains who takes the load or why the slime stays home. Unproven until a play test.
+
 - Fix: Rescue Slimes can land in the ship door lane and among slimes. They search up to 15 m away. A too-big rescuer walks while it retries a blocked jump and clears the lane after the rescue.
 
 - Fix: Clients can recover a giant Scout’s scent trail after a slow landing or late join. The host controls the Scout cloud and giant Lantern effects. All players need the same build.
