@@ -23,6 +23,19 @@ namespace GoodForBusiness.Slimes
         private AudioClip? _boingClip, _thudClip;
         private float _boingHz;
 
+        private float JumpReach
+        {
+            get
+            {
+                if (!SuperJumpOn || InFacility || IsAway || IsFloating || _sync == null || !_sync.Grown.Value) return 0f;
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                return IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value;
+            }
+        }
+
+        private List<(float x, float z)> BesideAim(Vector3 target)
+            => HelperJump.BesideRing(Flat2(target), Flat2(transform.position), TargetRadius);
+
         private static bool SuperJumpOn => GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value;
 
         /// <summary>The wind-up seconds for a flight started now. 0 when the move is off, not wanted, or the ship is about to leave.</summary>
@@ -169,6 +182,7 @@ namespace GoodForBusiness.Slimes
                 landing = new Vector3(s.x, s.y, s.z);
                 if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); continue; }
                 float f = Flat(pos, landing);
+                if (candidates != null && f > input.MaxMeters) { misses.Add("landing beyond jump range"); continue; }
                 peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
@@ -209,6 +223,8 @@ namespace GoodForBusiness.Slimes
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
             if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            // The job supplies its own landing ring. Never retry with a point on top of its target.
+            if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.
             bool stuckLeg = _stuck.StuckSeconds(Time.time) >= SuperJumpRules.StuckSeconds;
             if (_porter != null && _porter.Active) return _porter.TryJump(round, stuckLeg);
