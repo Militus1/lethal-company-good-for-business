@@ -48,7 +48,7 @@ namespace GoodForBusiness.Slimes
         /// slime outside, ground that is dry and clear of buildings. Returns the point itself when it is free, or when no
         /// free point is near (a spiral of 25 m).
         /// </summary>
-        private Vector3 RoomFor(Vector3 world, bool aboard)
+        private Vector3 RoomFor(Vector3 world, bool aboard, LaunchSearchBudget? budget = null)
         {
             var round = StartOfRound.Instance;
             if (round == null) return world;
@@ -60,12 +60,14 @@ namespace GoodForBusiness.Slimes
                 return ShipClearance.FindClearSpot(world, r, TargetProbe, transform, null, 0f, out var spot) ? spot : world;
             }
             var live = OutsideDiscs(round, this);
+            if (budget != null && !budget.Charge(LaunchSearchBudget.BodyClearCost)) return world;
             bool free = HopTargets.IsClear((world.x, world.z), r, live) && !(IsTooBig && LandingSpotBlockedAt(world));
             if (free) return world;
             float step = Mathf.Max(0.5f, r * 0.6f);
             foreach (var c in ClearSpots.Candidates((world.x, world.z), step, 25f, (-1e6f, -1e6f), (1e6f, 1e6f), 0f, null, 0f, step))
             {
                 if (!HopTargets.IsClear(c, r, live)) continue;
+                if (budget != null && !budget.Charge(LaunchSearchBudget.SampleCost + LaunchSearchBudget.RayCost + LaunchSearchBudget.BodyClearCost)) break;
                 var p = new Vector3(c.x, world.y, c.z);
                 if (!ProbedGround.Sample(p, 2f, out var g) || Mathf.Abs(g.y - world.y) > 1f) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _)) continue;
@@ -134,15 +136,23 @@ namespace GoodForBusiness.Slimes
         {
             EndLeftoverJobs(round, "late landing launch");
             bool fromFloat = OutsideTheShip();
-            ChainClear();
             var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
-            bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);
-            if (!got && !round.shipHasLanded) return false; // the moon may still be loading
+            bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback, out bool deferred);
+            if (deferred) return false; // the frame's search budget is used up: nothing ran, the sweep asks again after its wait
+            if (!got && !round.shipHasLanded)
+            {
+                // The result is final for this landing: the slime keeps its orbit place and the capped timed retry looks again.
+                KeepOrbitWaiting(id);
+                LandingLaunchHost.Wait(this);
+                return false;
+            }
+            ChainClear(); // the orbit stops only now, when the slime really leaves it
+            ShipChainHost.Forget(this);
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Late(Kind.ToString(), reason));
             _launchedLanding = id;
             _wasFloating = false;
             if (!got) { LandingLaunchHost.PlaceOnRoof(round, id, this); return true; }
-            BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch");
+            BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch", spotChecked: true);
             StartLandingFlight(fromFloat);
             return true;
         }
@@ -163,9 +173,10 @@ namespace GoodForBusiness.Slimes
         {
             bool fromFloat = OutsideTheShip();
             ChainClear(); // the orbit stops in this very frame, before the launch takes the slime off the ship
+            ShipChainHost.Forget(this); // a release that is still running must not put the launched slime on a shell again
             _launchedLanding = id;
             _wasFloating = false;
-            BeginLaunch(round, spot, fallback, false, null, delay, false, true, "landing launch");
+            BeginLaunch(round, spot, fallback, false, null, delay, false, true, "landing launch", spotChecked: true);
             StartLandingFlight(fromFloat);
         }
 
@@ -202,8 +213,9 @@ namespace GoodForBusiness.Slimes
         {
             bool fromFloat = OutsideTheShip();
             if (IsOnRoof) EndRoofWait(round); else ChainClear(); // a slime in its orbit leaves it as the first plan's slimes do
+            ShipChainHost.Forget(this);
             _wasFloating = false;
-            BeginLaunch(round, spot, false, false, null, 0f, false, true, "landing launch");
+            BeginLaunch(round, spot, false, false, null, 0f, false, true, "landing launch", spotChecked: true);
             StartLandingFlight(fromFloat);
         }
 

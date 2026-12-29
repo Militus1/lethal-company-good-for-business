@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed a host freeze during descent while the take-off chain was still releasing slimes. The host settles the chain before planning. It caps landing searches at 200 query units each and 400 per frame across the group. Door launches share this limit. A slime keeps its fallback for the landing. Slimes without usable ground wait for timed retries. Debug logs name the systems that together exceed 50 ms in a frame.
+
 - Fix: Build `86ec5aa` logged `crewmate 0 died outside` and `no route to the target` after a death inside. The Scavenger read `isInsideFactory` after death cleared it. It now checks the body position and remembers the last Hung to Dry cocoon. It checks again before departure and when an outside route fails. A too-big Scavenger reaches from the main entrance. If none can reach, a grown one can enter by the shortest route. The log explains who takes the load or why the slime stays home. Unproven until a play test.
 
 - Fix: Rescue Slimes can land in the ship door lane and among slimes. They search up to 15 m away. A too-big rescuer walks while it retries a blocked jump and clears the lane after the rescue.

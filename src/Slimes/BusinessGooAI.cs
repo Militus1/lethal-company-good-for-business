@@ -367,16 +367,16 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null) return;
             WatchShip(round);
-            ShipWalkMap.Refresh(round);
+            using (FrameWatch.Time("walk map refresh")) ShipWalkMap.Refresh(round);
             RecallTick();
             if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); ClearDoorTooBig(round); }
             if (isEnemyDead) return;
             ToDeckTick(round);
-            LandingLaunchHost.Tick(round);
-            ShipChainHost.Tick(round);
-            OrbitFloatHost.Tick(round);
+            using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
+            using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
+            using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
             MedicMealHost.Tick(round);
-            LaunchTick(round);
+            using (FrameWatch.Time("launch tick")) LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
             UpdateFace();
             if (IsFloating) return; // floats in orbit: the drive poses it
@@ -385,7 +385,7 @@ namespace GoodForBusiness.Slimes
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
             {
                 _aiTimer = 0f;
-                try { DoAIInterval(); }
+                try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
             }
             HeadHomeTick(round);
@@ -1360,7 +1360,7 @@ namespace GoodForBusiness.Slimes
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
             if (!TryFindLaunchSpot(round, min, max, false, out var spot, out bool usedFallback)) return "no ground it can hop from";
-            BeginLaunch(round, spot, usedFallback, false, null, 0f, true);
+            BeginLaunch(round, spot, usedFallback, false, null, 0f, true, spotChecked: true);
             _lastLeaveLaunch = Time.time;
             _leaveStall.Reset();
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slime leaves by launch (" + (why == LeaveReason.NoWalkRoute ? "no walk route" : "stuck leaving, " + detail) + "): " + Kind);
