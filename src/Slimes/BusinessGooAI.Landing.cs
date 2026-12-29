@@ -145,7 +145,7 @@ namespace GoodForBusiness.Slimes
             _launchedLanding = id;
             _wasFloating = false;
             if (!got) { LandingLaunchHost.PlaceOnRoof(round, id, this); return true; }
-            BeginLaunch(round, spot, usedFallback, false);
+            BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch");
             StartLandingFlight(fromFloat);
             return true;
         }
@@ -168,7 +168,7 @@ namespace GoodForBusiness.Slimes
             ChainClear(); // the orbit stops in this very frame, before the launch takes the slime off the ship
             _launchedLanding = id;
             _wasFloating = false;
-            BeginLaunch(round, spot, fallback, false, null, delay);
+            BeginLaunch(round, spot, fallback, false, null, delay, false, true, "landing launch");
             StartLandingFlight(fromFloat);
         }
 
@@ -206,7 +206,7 @@ namespace GoodForBusiness.Slimes
             bool fromFloat = OutsideTheShip();
             if (IsOnRoof) EndRoofWait(round); else ChainClear(); // a slime in its orbit leaves it as the first plan's slimes do
             _wasFloating = false;
-            BeginLaunch(round, spot, false, false);
+            BeginLaunch(round, spot, false, false, null, 0f, false, true, "landing launch");
             StartLandingFlight(fromFloat);
         }
 
