@@ -350,6 +350,27 @@ namespace GoodForBusiness.Logic
         public const int MaxPicks = 6;
         public const float MinRing = 1f;
         public const float MaxRing = 6f;
+        /// <summary>The ring limit after two identical refusals.</summary>
+        public const float MaxRingWide = 12f;
+
+        /// <summary>A wider ring of spots, out to <see cref="MaxRingWide"/>, with more points per ring.</summary>
+        public static List<(float x, float z)> WideCandidates((float x, float z) dest, float bodyRadius, float maxRing = MaxRingWide)
+        {
+            var list = new List<(float x, float z)>();
+            list.AddRange(LaunchSpots.RingPoints(dest, MinRing + bodyRadius, maxRing + bodyRadius, 12, 6));
+            return list;
+        }
+
+        /// <summary>How far past the rescue ring the wider plan reaches.</summary>
+        public const float RescueExtraRing = 6f;
+
+        /// <summary>The spots for a wider try: the normal spots, then a wider ring. A rescue ring already reaches <see cref="HelperJump.RescueWideMeters"/>, so its wider ring goes beyond that.</summary>
+        public static List<(float x, float z)> Widened(IReadOnlyList<(float x, float z)> normal, (float x, float z) dest, float bodyRadius, bool rescue)
+        {
+            var list = new List<(float x, float z)>(normal);
+            list.AddRange(WideCandidates(dest, bodyRadius, rescue ? HelperJump.RescueWideMeters + RescueExtraRing : MaxRingWide));
+            return list;
+        }
 
         /// <summary>Candidates on rings round the destination, nearest ring first. The first is the destination itself.</summary>
         public static List<(float x, float z)> Candidates((float x, float z) dest, float bodyRadius)
