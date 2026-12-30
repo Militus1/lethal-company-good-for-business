@@ -722,6 +722,12 @@ namespace GoodForBusiness.Slimes
                     if (HopGoalOnBridge(hopGoal)) return;
                 }
             }
+            if (Kind == SlimeType.Casino && Casino != null && Casino.Active && CasinoWatch.Inside(pos))
+            {
+                // Inside the casino: hops stay on the casino floor, and never squeeze through a wall gap.
+                rules.CasinoFloorY = pos.y;
+                rules.NoSqueeze = true;
+            }
             if (IsTooBig && !rules.Leg && rules.Outside) rules.BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance);
             rules.Facility = place == HopPlace.Facility;
             if (rules.Facility) rules.Outside = false;
@@ -765,6 +771,14 @@ namespace GoodForBusiness.Slimes
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
                 if (_ladderStall.Due && GrownHomeInside) { GrownHomeStalled(pos); return; }
+                if (_ladderStall.Due && Kind == SlimeType.Casino && Casino != null && Casino.Active
+                    && CasinoStall.RepickInstead(CasinoWatch.Inside(pos), CasinoWatch.Inside(_ladderGoal)))
+                {
+                    // A stall inside the casino picks another spot. It never makes a long flat jump.
+                    _ladderStall.Reset();
+                    Casino.OnStalled(pos);
+                    return;
+                }
                 if (_ladderStall.Due && OnLadderTrip())
                 {
                     // Five refusals in a row at one place never lead to a sixth identical try. A too big slime never jumps: it goes to the fallback.
