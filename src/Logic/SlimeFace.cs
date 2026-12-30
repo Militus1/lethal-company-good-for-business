@@ -18,8 +18,13 @@ namespace GoodForBusiness.Logic
         public const float NormalStrength = 5f;
 
         /// <summary>The kind's main body colour: the colour of most of the face area. A stripe or band is not it.</summary>
-        public static (float R, float G, float B) MainBodyColor(SlimeType kind)
+        public static (float R, float G, float B) MainBodyColor(SlimeType kind, bool classic = false)
         {
+            if (!classic)
+            {
+                if (kind == SlimeType.Scavenger) return (0.5f, 0.57f, 0.46f);
+                if (kind == SlimeType.Forager) return (0.7f, 0.52f, 0.28f);
+            }
             switch (kind)
             {
                 case SlimeType.Medic: return (0.85f, 0.6f, 0.35f);
@@ -38,8 +43,8 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Eye or mouth base colour: a deep, slightly more saturated shade of the main body colour.</summary>
-        public static (float R, float G, float B) EyeBase(SlimeType kind, SlimeEmotion emotion, bool deep)
-            => Shade(SlimeShape.EmotionTint(MainBodyColor(kind), emotion), deep ? OpenMouthFactor : EyeFactor);
+        public static (float R, float G, float B) EyeBase(SlimeType kind, SlimeEmotion emotion, bool deep, bool classic = false)
+            => Shade(SlimeShape.EmotionTint(MainBodyColor(kind, classic), emotion), deep ? OpenMouthFactor : EyeFactor);
 
         /// <summary>Keeps the hue, scales brightness by factor and adds a little saturation. Always a clear step darker than the input.</summary>
         public static (float R, float G, float B) Shade((float R, float G, float B) c, float factor)

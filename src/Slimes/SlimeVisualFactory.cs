@@ -14,7 +14,9 @@ namespace GoodForBusiness.Slimes
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
-        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle), Material>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool), Material>();
+
+        private static bool Classic => GoodForBusinessPlugin.ModConfig.ClassicLooks.Value;
 
         /// <summary>Height of the flat bottom below the body centre, in metres.</summary>
         public static float BottomOffset => FloorY * Diameter;
@@ -29,17 +31,24 @@ namespace GoodForBusiness.Slimes
             go.transform.localScale = Vector3.one * Diameter;
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
-            if (kind == SlimeType.Porter) AddHandle(go.transform);
-            if (kind == SlimeType.Scavenger) AddBones(go.transform);
-            if (kind == SlimeType.Forager) AddLeaves(go.transform);
-            if (kind == SlimeType.Cooking) AddChefHat(go.transform, donor);
+            if (Classic)
+            {
+                if (kind == SlimeType.Porter) AddHandle(go.transform);
+                if (kind == SlimeType.Scavenger) AddBones(go.transform);
+                if (kind == SlimeType.Forager) AddLeaves(go.transform);
+                if (kind == SlimeType.Cooking) AddChefHat(go.transform, donor);
+            }
+            else
+            {
+                DecorBuilder.Build(go.transform, kind, emotion == SlimeEmotion.Dead);
+            }
             return go;
         }
 
         private static bool _seeThroughLogged;
 
         /// <summary>The Porter body shows what it carries. HDRP transparent surface, alpha from the texture. If HDRP refuses, the body stays solid.</summary>
-        private static void MakeSeeThrough(Material mat)
+        internal static void MakeSeeThrough(Material mat)
         {
             try
             {
@@ -219,6 +228,8 @@ namespace GoodForBusiness.Slimes
         public static void SetFace(Renderer r, SlimeType kind, SlimeEmotion emotion, bool open, Material? donor)
         {
             r.sharedMaterial = GetMaterial(kind, emotion, donor, open);
+            var view = r.GetComponent<SlimeDecorView>();
+            if (view != null) view.SetDead(emotion == SlimeEmotion.Dead);
         }
 
         /// <summary>Build the open-mouth material once, because a face texture is slow to make.</summary>
@@ -269,15 +280,16 @@ namespace GoodForBusiness.Slimes
         {
             if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching) emotion = SlimeEmotion.Happy;
             else open = false;
+            bool classic = Classic;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
-            if (Materials.TryGetValue((kind, emotion, open, style), out var cached) && cached != null) return cached;
+            if (Materials.TryGetValue((kind, emotion, open, style, classic), out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
             bool recess = style == EyeStyle.Recess;
             var coverage = MakeCoverage(emotion, open, recess);
             SlimeFace.Relief? relief = null;
-            var tex = recess ? MakeRecessTexture(kind, emotion, open, coverage, out relief) : MakeTexture(kind, emotion, coverage);
+            var tex = recess ? MakeRecessTexture(kind, emotion, open, coverage, classic, out relief) : MakeTexture(kind, emotion, coverage, classic);
             if (recess && relief != null) SetNormalMap(mat, MakeNormalTexture(kind, emotion, relief));
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
@@ -299,20 +311,20 @@ namespace GoodForBusiness.Slimes
             {
                 // The body is the light source: emit its own texture, so the face stays dark.
                 if (mat.HasProperty("_EmissiveColorMap"))
-                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage));
+                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage, classic));
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
                 if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", LanternFull());
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
-            if (kind == SlimeType.Porter || kind == SlimeType.Scavenger || kind == SlimeType.Forager) MakeSeeThrough(mat);
-            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "");
-            Materials[(kind, emotion, open, style)] = mat;
+            if (SlimeShape.IsSeeThrough(kind, classic)) MakeSeeThrough(mat);
+            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "") + (classic ? "_classic" : "");
+            Materials[(kind, emotion, open, style, classic)] = mat;
             return mat;
         }
 
         // The face covers 0.3 of the texture width, centred on the forward vertex.
-        private const float FaceWidth = 0.3f, FaceV0 = 0.25f, FaceV1 = 0.85f;
+        private const float FaceWidth = SlimeShape.FaceWidth, FaceV0 = SlimeShape.FaceV0, FaceV1 = SlimeShape.FaceV1;
 
         /// <summary>Face coverage 0..1 for a texel, anti-aliased.</summary>
         private static float Coverage(int x, int y, SlimeEmotion emotion, bool open, bool highlight = true)
@@ -335,7 +347,7 @@ namespace GoodForBusiness.Slimes
             return cov;
         }
 
-        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic)
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
@@ -351,12 +363,12 @@ namespace GoodForBusiness.Slimes
                 for (int x = 0; x < TexW; x++)
                 {
                     float u = (x + 0.5f) / TexW;
-                    var c = SlimeShape.BodyColor(kind, v, u, emotion);
+                    var c = SlimeShape.BodyColor(kind, v, u, emotion, classic);
                     float a = coverage[y * TexW + x];
                     px[y * TexW + x] = new Color32(
                         (byte)(c.R * 255 + (15 - c.R * 255) * a),
                         (byte)(c.G * 255 + (10 - c.G * 255) * a),
-                        (byte)(c.B * 255 + (10 - c.B * 255) * a), (byte)(SlimeShape.Opacity(kind, u, v, a) * 255));
+                        (byte)(c.B * 255 + (10 - c.B * 255) * a), (byte)(SlimeShape.Opacity(kind, u, v, a, classic) * 255));
                 }
             }
             tex.SetPixels32(px);
@@ -365,7 +377,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Albedo with the face as a recess: a deep shade of the body colour, shadowed at the top, with a light lower lip and a dark upper rim.</summary>
-        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, out SlimeFace.Relief relief)
+        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, bool classic, out SlimeFace.Relief relief)
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
@@ -380,8 +392,8 @@ namespace GoodForBusiness.Slimes
                     for (int x = 0; x < TexW; x++)
                         if (coverage[y * TexW + x] > 0f) deep[y * TexW + x] = SlimeFace.IsDeepTexel(FaceU(x), FaceV(y), true);
             relief = SlimeFace.Relief.Build(coverage, TexW, TexH, deep);
-            var eye = SlimeFace.EyeBase(kind, emotion, false);
-            var mouth = SlimeFace.EyeBase(kind, emotion, true);
+            var eye = SlimeFace.EyeBase(kind, emotion, false, classic);
+            var mouth = SlimeFace.EyeBase(kind, emotion, true, classic);
             var px = new Color32[TexW * TexH];
             for (int y = 0; y < TexH; y++)
             {
@@ -390,10 +402,10 @@ namespace GoodForBusiness.Slimes
                 {
                     int i = y * TexW + x;
                     float u = (x + 0.5f) / TexW;
-                    var body = SlimeShape.BodyColor(kind, v, u, emotion);
+                    var body = SlimeShape.BodyColor(kind, v, u, emotion, classic);
                     float a = coverage[i];
                     var rgb = SlimeFace.ToBytes(SlimeFace.RecessTexel(body, deep[i] ? mouth : eye, a, relief.Shadow[i], relief.Rim[i], relief.Lip[i]));
-                    px[i] = new Color32(rgb.R, rgb.G, rgb.B, (byte)(SlimeShape.Opacity(kind, u, v, a) * 255));
+                    px[i] = new Color32(rgb.R, rgb.G, rgb.B, (byte)(SlimeShape.Opacity(kind, u, v, a, classic) * 255));
                 }
             }
             tex.SetPixels32(px);
@@ -458,7 +470,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Glow emissive map (Lantern): the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
-        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic)
         {
             var mask = LanternDim.EmissiveFaceMask(coverage, TexW, TexH, 6);
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
@@ -474,7 +486,7 @@ namespace GoodForBusiness.Slimes
                 float v = (y + 0.5f) / TexH;
                 for (int x = 0; x < TexW; x++)
                 {
-                    var c = SlimeShape.BodyColor(kind, v, (x + 0.5f) / TexW, emotion);
+                    var c = SlimeShape.BodyColor(kind, v, (x + 0.5f) / TexW, emotion, classic);
                     float m = mask[y * TexW + x];
                     px[y * TexW + x] = new Color32((byte)(c.R * 255 * m), (byte)(c.G * 255 * m), (byte)(c.B * 255 * m), 255);
                 }
