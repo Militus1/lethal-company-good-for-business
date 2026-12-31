@@ -129,6 +129,7 @@ namespace GoodForBusiness.Slimes
                     c => HopTargets.IsClear(c, radius, discs) && (claims == null || claims.IsFree(c.x, c.z, radius)),
                     c =>
                     {
+                        if (DriveDeadline.Expired) return false;
                         if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out fy, out bool onShip) || !onShip) return false;
                         var cand = new Vector3(c.x, fy, c.z);
                         if (ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(cand, radius)) return false; // never rest in a doorway
@@ -136,6 +137,7 @@ namespace GoodForBusiness.Slimes
                         if (pp == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) return false;
                         return IsBodyClear(cand, fy, radius, probeHeight, ignoreRoot, out _);
                     }, maxCandidates);
+                if (DriveDeadline.Expired) return false;
                 if (idx < 0) continue;
                 var found = cands[idx];
                 spot = new Vector3(found.x, fy + lift, found.z);
