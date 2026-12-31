@@ -20,9 +20,9 @@
     <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
     <GenerateAssemblyVersionAttribute>true</GenerateAssemblyVersionAttribute>
     <GenerateAssemblyFileVersionAttribute>true</GenerateAssemblyFileVersionAttribute>
-    <Version>0.1.0</Version>
-    <FileVersion>0.1.0</FileVersion>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <Version>0.1.1</Version>
+    <FileVersion>0.1.1</FileVersion>
+    <AssemblyVersion>0.1.1.0</AssemblyVersion>
     <!-- Netcode Patcher (documented properties) -->
     <NetcodePatcherUnityVersion>2022.3.62</NetcodePatcherUnityVersion>
     <NetcodePatcherNetcodeVersion>1.12.0</NetcodePatcherNetcodeVersion>
