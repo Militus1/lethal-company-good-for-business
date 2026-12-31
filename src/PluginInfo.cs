@@ -7,6 +7,6 @@ namespace GoodForBusiness
     {
         public const string GUID = "com.bernvaughn.GoodForBusiness";
         public const string Name = "GoodForBusiness";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
     }
 }
