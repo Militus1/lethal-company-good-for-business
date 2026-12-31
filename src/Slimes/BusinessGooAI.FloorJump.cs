@@ -60,6 +60,7 @@ namespace GoodForBusiness.Slimes
         private bool TryFloorTarget(StartOfRound round, Vector3 pos, Vector3 target)
         {
             if (_hopper == null || _hopper.IsHopping) return false;
+            if (CrowdResting(round)) return false;
             if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) _stall.Reset();
             _stallTarget = target;
             _lastStallNote = Time.time;
@@ -96,6 +97,7 @@ namespace GoodForBusiness.Slimes
 
         private bool TryFloorJump(StartOfRound round, Vector3 pos, Vector3 target, FloorJumpReason reason)
         {
+            using var timer = FrameWatch.Time("floor jump search");
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
             bool stuck = reason == FloorJumpReason.Stuck;
             float r = TargetRadius;
@@ -121,8 +123,10 @@ namespace GoodForBusiness.Slimes
                     float t = k / 13f;
                     if (t < 0.1f || t > 0.9f) continue;
                     var p = Vector3.Lerp(pos, land, t) + Vector3.up * (FloorJump.ArcHeight(t, peak) + arcR);
-                    foreach (var col in Physics.OverlapSphere(p, arcR, mask, QueryTriggerInteraction.Ignore))
-                        if (!col.transform.IsChildOf(transform)) return false;
+                    int hits = Physics.OverlapSphereNonAlloc(p, arcR, FloorArcHits, mask, QueryTriggerInteraction.Ignore);
+                    if (hits == FloorArcHits.Length) return false;
+                    for (int i = 0; i < hits; i++)
+                        if (!FloorArcHits[i].transform.IsChildOf(transform)) return false;
                 }
                 return true;
             }
@@ -134,20 +138,23 @@ namespace GoodForBusiness.Slimes
                 return clear;
             }
             int pick = FloorJump.Pick(spots, (pos.x, pos.y, pos.z), (_floorDest.x, _floorDest.z), r,
-                stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck, squeezeFactor);
+                stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck, squeezeFactor, _lastFloorCrowded ? 8 : FloorJump.MaxChecks);
             bool log = ModLog.DebugOn;
             var local = ship.InverseTransformPoint(pos);
             if (pick < 0)
             {
-                _gate.Fail((target.x, target.z), Time.time, tally.Top);
+                _lastFloorCrowded = tally.Top == JumpRefusal.Slime;
+                bool wait = _lastFloorCrowded && EligibleForCrowdRest(round);
+                if (!wait) _gate.Fail((target.x, target.z), Time.time, tally.Top);
                 string why = blocker != null ? $", blocker {blocker.name} layer {LayerMask.LayerToName(blocker.gameObject.layer)}" : "";
                 _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}{(behindDoor > 0 ? $", {behindDoor} spots across a shut door" : "")}";
                 var line = $"Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
-                if (log && line != _lastJumpLine) ModLog.Debug(line);
-                _lastJumpLine = line;
-                return false;
+                if (log) ModLog.DebugRepeat("floorjump|" + NetworkObjectId + "|" + tally.Top, line);
+                if (!wait) return false;
+                CrowdFail();
+                return true; // End this drive tick before stuck fallbacks run.
             }
-            _lastJumpLine = "";
+            _lastFloorCrowded = false;
             _gate.Reset();
             _lastResortLogged = false;
             var spot = spots[pick];
@@ -165,7 +172,8 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private string _lastJumpLine = "";
+        private static readonly Collider[] FloorArcHits = new Collider[64];
+        private bool _lastFloorCrowded;
 
         /// <summary>
         /// Host only. A slime that stood on the wrong floor for <see cref="FloorJump.WrongFloorFallbackSeconds"/> and found no floor jump

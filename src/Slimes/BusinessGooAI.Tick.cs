@@ -14,12 +14,14 @@ namespace GoodForBusiness.Slimes
         public override void DoAIInterval()
         {
             if (!IsServer || isEnemyDead || Captured || _holdHost) return;
-            if (HostChoresTick(out var round)) return;
-            var tick = ReadTickValues(round);
+            StartOfRound? round;
+            using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
+            TickValues tick;
+            using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
             if (BraveJobTick(ref tick)) return;
             if (ShipGateTick(ref tick)) return;
-            if (RunKindJob(in tick)) return;
-            WanderTick(in tick);
+            using (FrameWatch.Time("kind job")) if (RunKindJob(in tick)) return;
+            using (FrameWatch.Time("wander")) WanderTick(in tick);
         }
 
         // A true result from a step ends the host tick.
@@ -39,7 +41,7 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _nextScan)
             {
                 _nextScan = Time.time + SlimeCombat.ScanSeconds;
-                try { SlimeDangers.Scan(this); }
+                try { using (FrameWatch.Time("danger scan")) SlimeDangers.Scan(this); }
                 catch (Exception e) { ModLog.WarnEvery($"Goo danger scan problem: {e.Message}"); }
                 if (isEnemyDead) return true;
             }

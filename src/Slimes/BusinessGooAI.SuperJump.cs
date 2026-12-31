@@ -17,7 +17,6 @@ namespace GoodForBusiness.Slimes
         private float _superJumpReadyAt;
         private bool _travelJump;
         private float _travelUntil;
-        private float _lastRefusalLogAt = -100f;
         /// <summary>Why the last TrySuperJump call refused (empty when it started a flight). The bridge crossing logs it once.</summary>
         private string _superJumpWhy = "";
         private static readonly List<float> SuperJumpStarts = new List<float>();
@@ -108,22 +107,26 @@ namespace GoodForBusiness.Slimes
             creatureSFX.PlayOneShot(_thudClip, SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
         }
 
-        private string _aboardLogKey = "";
-        private float _aboardLogAt = -100f;
+        // One scene scan per second, shared by every slime. The super jump search ran FindObjectsOfType on each call.
+        private static Landmine[] _mineCache = System.Array.Empty<Landmine>();
+        private static float _mineCacheAt = -100f;
+        private static Landmine[] MineList()
+        {
+            if (Time.time - _mineCacheAt >= 1f || Time.time < _mineCacheAt)
+            {
+                _mineCacheAt = Time.time;
+                _mineCache = Object.FindObjectsOfType<Landmine>();
+            }
+            return _mineCache;
+        }
 
         /// <summary>The point is on the ship: in the room box, or on a ship floor of the walk map (a second deck lies outside the box).</summary>
         private bool IsAboardPoint(StartOfRound round, Vector3 p) =>
             InShip(round, p) || (ShipWalkMap.Ready && ShipWalkMap.OnMap(p, out var kind) && kind == FloorKind.Ship);
 
-        /// <summary>Logs one aboard line once per goal and text. A hop tick or a retry does not repeat it.</summary>
-        private void LogAboard(string line, Vector3 goal)
+        private void LogAboard(string line, string reason)
         {
-            if (!DebugOn) return;
-            string key = line + "|" + Mathf.RoundToInt(goal.x) + "," + Mathf.RoundToInt(goal.z);
-            if (key == _aboardLogKey && Time.time - _aboardLogAt < 30f) return;
-            _aboardLogKey = key;
-            _aboardLogAt = Time.time;
-            ModLog.Debug(line);
+            if (DebugOn) ModLog.DebugRepeat("aboard|" + NetworkObjectId + "|" + reason, line);
         }
 
         /// <summary>The nearest ceiling above the point, in metres above it. 30 when the sky is open.</summary>
@@ -161,9 +164,8 @@ namespace GoodForBusiness.Slimes
 
         private void RefuseSuperJump(string reason, string tally = "")
         {
-            if (!DebugOn || Time.time - _lastRefusalLogAt < 5f) return;
-            _lastRefusalLogAt = Time.time;
-            ModLog.Debug(SuperJumpLog.RefusedLine(Kind.ToString(), reason, tally));
+            if (DebugOn) ModLog.DebugRepeat("superjump|" + NetworkObjectId + "|" + reason,
+                SuperJumpLog.RefusedLine(Kind.ToString(), reason, tally));
         }
 
         /// <summary>The walk length along the path corners, or the straight distance when there is no path.</summary>
@@ -196,6 +198,8 @@ namespace GoodForBusiness.Slimes
                 _superJumpWhy = "on foot: same refusal repeated";
                 return false;
             }
+            if (!BeginSearch(out var turn)) return false;
+            using var search = turn;
             bool started = TrySuperJumpCore(round, destination, reason, routeBlocked, beeTrip, candidates, extraDiscs, forced, maxMeters, rescue, urgent);
             if (started) _refusals.Clear(destination.x, destination.z);
             else NoteRefusal(destination);
@@ -235,7 +239,7 @@ namespace GoodForBusiness.Slimes
             {
                 // Both ends aboard and nothing urgent: it hops. A long walk, a blocked route or a stuck timer never allow the jump.
                 _superJumpWhy = "aboard: " + AboardJump.HopReason;
-                LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), AboardJump.HopReason + " (" + reason + ")"), destination);
+                LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), AboardJump.HopReason + " (" + reason + ")"), "hop");
                 return false;
             }
             bool aboardJump = aboardVerdict == AboardVerdict.Allowed;
@@ -292,7 +296,7 @@ namespace GoodForBusiness.Slimes
             {
                 cands = SuperJumpSpots.Widened(cands, (dest.x, dest.z), r, rescue);
             }
-            var mines = Object.FindObjectsOfType<Landmine>();
+            var mines = MineList();
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
             bool aboard = IsAboard(round);
             float aboardGap = 0f;
@@ -354,7 +358,7 @@ namespace GoodForBusiness.Slimes
             {
                 _superJumpWhy = "no clear landing spot";
                 _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
-                if (aboardJump) LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), "no clear landing spot near the destination (" + pick.Counts() + ")"), dest);
+                if (aboardJump) LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), "no clear landing spot near the destination (" + pick.Counts() + ")"), "landing");
                 else RefuseSuperJump("no clear landing spot near the destination", pick.Counts());
                 return false;
             }
@@ -369,7 +373,7 @@ namespace GoodForBusiness.Slimes
                 if (misses.Count > SuperJumpSpots.MaxPicks) details += $"; {misses.Count} arcs refused in total";
                 _superJumpWhy = "no clear arc: " + details;
                 _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
-                if (aboardJump) LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), "no clear arc: " + details), dest);
+                if (aboardJump) LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), "no clear arc: " + details), "arc");
                 else RefuseSuperJump("no clear arc", details);
                 return false;
             }
@@ -404,7 +408,7 @@ namespace GoodForBusiness.Slimes
             NoteMove(pos, landing, DoorCross.Launch);
             if (aboardJump)
             {
-                LogAboard(SuperJumpLog.AboardAllowedLine(Kind.ToString(), AboardJump.AllowedReason(reason), aboardGap - peaks[idx]), dest);
+                LogAboard(SuperJumpLog.AboardAllowedLine(Kind.ToString(), AboardJump.AllowedReason(reason), aboardGap - peaks[idx]), "allowed");
                 // Ship-local, so every peer plays the same arc between the same ship points and lands on the aimed floor.
                 SendLaunch(pos, landing, duration, peaks[idx], 0f, true, false, default, default, charge, reason, !beeTrip, true);
                 return true;
@@ -427,6 +431,7 @@ namespace GoodForBusiness.Slimes
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
             if (!SuperJumpOn || InFacility || CasinoIndoors(pos) || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            if (CrowdResting(round)) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.
@@ -444,7 +449,7 @@ namespace GoodForBusiness.Slimes
                     float walk = Flat(pos, to);
                     bool far = walk > cfg.SuperJumpMinMeters.Value, stuckNow = stuck >= SuperJumpRules.StuckSeconds;
                     if (far || stuckNow)
-                        LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), AboardJump.HopReason + $" ({walk:0.0} m, rule that would start a jump: {(far ? "long walk" : "stuck timer")}, stuck {stuck:0.0} s)"), to);
+                        LogAboard(SuperJumpLog.AboardRefusedLine(Kind.ToString(), AboardJump.HopReason + $" ({walk:0.0} m, rule that would start a jump: {(far ? "long walk" : "stuck timer")}, stuck {stuck:0.0} s)"), "hop");
                 }
                 return false;
             }

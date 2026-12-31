@@ -207,6 +207,9 @@ namespace GoodForBusiness.Slimes
         {
             spot = default;
             fallback = false;
+            deferred = true;
+            if (!SearchBudget.CanBegin(Time.frameCount) || !BeginSearch(out var turn)) return false;
+            using var search = turn;
             deferred = !SearchBudget.Begin(Time.frameCount);
             if (deferred) return false;
             using var _ = FrameWatch.Time("launch spot search");
@@ -858,7 +861,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private void FlyHomeTick(StartOfRound round)
         {
-            if (!WillFlyHome() || IsAway || Captured) return;
+            if (!WillFlyHome() || IsAway || Captured || CrowdResting(round)) return;
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (_hopper != null && _hopper.IsHopping) return;
             float hull = ShipHullBox.Distance(round, transform.position);
